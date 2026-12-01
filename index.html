@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quiz Game</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 700px; margin: 30px auto; padding: 0 20px; background: #f5f7fa; color: #222; }
+    h1 { color: #1F3864; }
+    .card { background: #fff; border-radius: 10px; padding: 20px; margin-bottom: 20px; box-shadow: 0 1px 4px rgba(0,0,0,0.1); }
+    input { padding: 8px; font-size: 15px; margin: 4px 0; }
+    button { background: #2E74B5; color: #fff; border: none; border-radius: 6px; cursor: pointer; padding: 8px 16px; font-size: 15px; margin: 4px 0; }
+    button:hover { background: #1F3864; }
+    .question { margin: 14px 0; }
+    label { display: block; margin: 4px 0; }
+    .error { color: #b00020; font-weight: bold; }
+    .success { color: #1b7a34; font-weight: bold; }
+    #submitBtn { display: none; }
+  </style>
+</head>
+<body>
+  <h1>Quiz Game</h1>
+  <p>This page is the client. It sends requests to the Flask API and shows the results.</p>
+
+  <div class="card">
+    <h2>1. Register player</h2>
+    <input id="playerName" placeholder="Your name">
+    <button onclick="registerPlayer()">Register</button>
+    <p id="playerMsg"></p>
+  </div>
+
+  <div class="card">
+    <h2>2. Create quiz</h2>
+    <p>Creates a sample quiz with 3 questions.</p>
+    <button onclick="createQuiz()">Create sample quiz</button>
+    <p id="quizMsg"></p>
+  </div>
+
+  <div class="card">
+    <h2>3. Take quiz</h2>
+    Quiz ID: <input id="quizId" type="number" min="1" style="width: 80px">
+    <button onclick="loadQuiz()">Load quiz</button>
+    <div id="questions"></div>
+    <button id="submitBtn" onclick="submitQuiz()">Submit answers</button>
+    <p id="resultMsg"></p>
+  </div>
+
+  <div class="card">
+    <h2>4. View player scores</h2>
+    Player ID: <input id="viewPlayerId" type="number" min="1" style="width: 80px">
+    <button onclick="viewPlayer()">Show scores</button>
+    <p id="scoreMsg"></p>
+  </div>
+
+  <script>
+    let currentPlayerId = null;
+    let currentQuizId = null;
+    let currentQuestions = [];
+
+    const sampleQuiz = {
+      title: "Python Basics",
+      questions: [
+        { text: "2 + 2 = ?", options: ["3", "4", "5"], correct_index: 1 },
+        { text: "Python is a ...", options: ["Snake", "Programming language", "Game"], correct_index: 1 },
+        { text: "Which keyword defines a function?", options: ["func", "function", "def"], correct_index: 2 }
+      ]
+    };
+
+    // Send a request and turn API errors into JavaScript errors
+    async function api(path, options = {}) {
+      const res = await fetch(path, options);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Request failed");
+      return data;
+    }
+
+    function post(path, body) {
+      return api(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+    }
+
+    function show(id, text, ok) {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.className = ok ? "success" : "error";
+    }
+
+    async function registerPlayer() {
+      try {
+        const name = document.getElementById("playerName").value;
+        const player = await post("/players", { name: name });
+        currentPlayerId = player.id;
+        show("playerMsg", `Registered ${player.name} (player ID ${player.id})`, true);
+      } catch (e) {
+        show("playerMsg", e.message, false);
+      }
+    }
+
+    async function createQuiz() {
+      try {
+        const quiz = await post("/quizzes", sampleQuiz);
+        document.getElementById("quizId").value = quiz.id;
+        show("quizMsg", `Quiz created with ID ${quiz.id}`, true);
+      } catch (e) {
+        show("quizMsg", e.message, false);
+      }
+    }
+
+    async function loadQuiz() {
+      try {
+        const id = document.getElementById("quizId").value;
+        const quiz = await api(`/quizzes/${id}`);
+        currentQuizId = quiz.id;
+        currentQuestions = quiz.questions;
+
+        const box = document.getElementById("questions");
+        box.innerHTML = "";
+        quiz.questions.forEach((q, i) => {
+          const div = document.createElement("div");
+          div.className = "question";
+
+          const title = document.createElement("strong");
+          title.textContent = `${i + 1}. ${q.text}`;
+          div.appendChild(title);
+
+          q.options.forEach((opt, j) => {
+            const label = document.createElement("label");
+            const radio = document.createElement("input");
+            radio.type = "radio";
+            radio.name = `q${i}`;
+            radio.value = j;
+            label.appendChild(radio);
+            label.append(" " + opt);
+            div.appendChild(label);
+          });
+          box.appendChild(div);
+        });
+
+        document.getElementById("submitBtn").style.display = "inline-block";
+        show("resultMsg", `Loaded "${quiz.title}". Choose one answer per question.`, true);
+      } catch (e) {
+        show("resultMsg", e.message, false);
+      }
+    }
+
+    async function submitQuiz() {
+      try {
+        if (currentPlayerId === null) throw new Error("Register a player first");
+
+        const answers = [];
+        for (let i = 0; i < currentQuestions.length; i++) {
+          const selected = document.querySelector(`input[name="q${i}"]:checked`);
+          if (!selected) throw new Error("Answer every question before submitting");
+          answers.push(Number(selected.value));
+        }
+
+        const result = await post(`/quizzes/${currentQuizId}/submit`, {
+          player_id: currentPlayerId,
+          answers: answers
+        });
+        show("resultMsg", `${result.player} scored ${result.score} out of ${result.total}`, true);
+      } catch (e) {
+        show("resultMsg", e.message, false);
+      }
+    }
+
+    async function viewPlayer() {
+      try {
+        const id = document.getElementById("viewPlayerId").value;
+        const p = await api(`/players/${id}`);
+        const all = p.scores.length ? p.scores.join(", ") : "none yet";
+        show("scoreMsg", `${p.name}: best score ${p.best_score}. All scores: ${all}`, true);
+      } catch (e) {
+        show("scoreMsg", e.message, false);
+      }
+    }
+  </script>
+</body>
+</html>

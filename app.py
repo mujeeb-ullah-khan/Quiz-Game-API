@@ -1,4 +1,4 @@
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, send_from_directory
 from models import Question, Quiz, Player
 
 app = Flask(__name__)
@@ -17,6 +17,12 @@ def error(message, status):
 
 @app.route("/")
 def home():
+    # Serve the web page (the client) from the same server
+    return send_from_directory(app.root_path, "index.html")
+
+
+@app.route("/status")
+def status():
     return jsonify(message="Quiz Game API is running")
 
 
