@@ -1,6 +1,15 @@
 # Quiz Game API
 
 A REST API for a quiz game, built with Python and Flask. Players register, take quizzes, submit answers, and track their scores. It includes a simple web page and runs in Docker.
+## Student Identity
+
+- **Name:** MUJEEB ULLAH KHAN
+- **NIM:** 2371020157
+- **kelompok:** 18
+
+## Video Tutorial
+
+[Video link from Google Drive]
 
 ## Features
 
